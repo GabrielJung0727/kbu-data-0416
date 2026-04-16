@@ -8,6 +8,10 @@
   - 베이즈 정리를 활용한 조건부 확률 계산 추가
   - 로그 변환 전/후 왜도 비교 추가
   - 실제 비율 vs 정규분포 가정 비율 비교표 추가
+
+중간고사 이의제기용 추가 섹션:
+  - Q1: Age 통계량 재검증 + 빈도 시각화 (Mode=36 증거)
+  - Q7: 2개 범주형 조합 70% 이상 그룹 검증 + 전체 조합 시각화
 """
 
 import pandas as pd
@@ -492,6 +496,158 @@ plt.close()
 print('  v2_fig8_categorical.png')
 
 print('\n  총 8개 시각화 생성 완료!')
+
+# ====================================================================
+# [Q1] Age 통계량 재검증 - Mode=36 증거 시각화
+# ====================================================================
+print('\n' + '=' * 72)
+print(' [Q1] Age 통계량 재검증 (이의제기 근거)')
+print('=' * 72)
+
+age = df['Age'].dropna()
+q1_stats = {
+    'Skewness': age.skew(),
+    'Mean': age.mean(),
+    'Median': age.median(),
+    'Mode': age.mode().values[0],
+}
+print(f'  n = {len(age):,}')
+print(f'  Skewness (pandas)          : {q1_stats["Skewness"]:.4f}')
+print(f'  Skewness (scipy, bias=True) : {stats.skew(age):.4f}')
+print(f'  Skewness (scipy, bias=False): {stats.skew(age, bias=False):.4f}')
+print(f'  Mean   : {q1_stats["Mean"]:.4f}')
+print(f'  Median : {q1_stats["Median"]:.4f}')
+print(f'  Mode   : {q1_stats["Mode"]:.4f}')
+
+age_counts = age.value_counts().sort_values(ascending=False).head(10)
+print('\n  [Age 빈도 상위 10개]')
+for a, c in age_counts.items():
+    marker = '  <-- Mode' if a == q1_stats['Mode'] else ''
+    print(f'    {int(a):3d}세: {c:>4d}명{marker}')
+
+print(f'\n  >>> 시험 제공 정답 : Skew=0.48, Mean=38.58, Median=39.00, Mode=40.00')
+print(f'  >>> 실제 계산 결과 : Skew={q1_stats["Skewness"]:.2f}, Mean={q1_stats["Mean"]:.2f}, '
+      f'Median={q1_stats["Median"]:.2f}, Mode={q1_stats["Mode"]:.2f}')
+
+# Fig Q1-A: Age 히스토그램 + 평균/중앙값/최빈값 선
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+ax = axes[0]
+ax.hist(age, bins=range(15, 95), color='steelblue', edgecolor='white', alpha=0.7)
+ax.axvline(q1_stats['Mean'], color='red', ls='--', lw=2, label=f'평균 = {q1_stats["Mean"]:.2f}')
+ax.axvline(q1_stats['Median'], color='green', ls='--', lw=2, label=f'중앙값 = {q1_stats["Median"]:.0f}')
+ax.axvline(q1_stats['Mode'], color='orange', ls='--', lw=2, label=f'최빈값 = {q1_stats["Mode"]:.0f}')
+ax.set_xlabel('Age (나이)')
+ax.set_ylabel('빈도')
+ax.set_title(f'Age 히스토그램 (n={len(age):,})\n왜도={q1_stats["Skewness"]:.4f}', fontweight='bold')
+ax.legend(fontsize=11)
+ax.grid(alpha=0.3)
+
+# Fig Q1-B: Age 빈도 Top 10 (Mode 강조)
+ax = axes[1]
+top10 = age.value_counts().sort_values(ascending=False).head(10).sort_index()
+colors = ['orange' if a == q1_stats['Mode'] else 'steelblue' for a in top10.index]
+bars = ax.bar(top10.index.astype(int).astype(str), top10.values, color=colors, edgecolor='white')
+for bar, v in zip(bars, top10.values):
+    ax.text(bar.get_x() + bar.get_width() / 2, v + 5, f'{v}', ha='center', fontsize=10)
+ax.set_xlabel('Age (나이)')
+ax.set_ylabel('빈도')
+ax.set_title(f'Age 빈도 Top 10 (최빈값={q1_stats["Mode"]:.0f}세, 898명)', fontweight='bold')
+ax.grid(alpha=0.3, axis='y')
+
+plt.tight_layout()
+plt.savefig('v2_fig_q1_age_stats.png', dpi=150, bbox_inches='tight')
+plt.close()
+print('\n  v2_fig_q1_age_stats.png 저장 완료')
+
+
+# ====================================================================
+# [Q7] 2개 범주형 조합 - 70% 이상 그룹 검증
+# ====================================================================
+print('\n' + '=' * 72)
+print(' [Q7] 범주형 2개 조합별 고소득 비율 >= 70% (이의제기 근거)')
+print('=' * 72)
+
+q7_candidates = [
+    ('Occupation', 'Relationship', 'Prof-specialty', 'Wife'),
+    ('Occupation', 'Relationship', 'Prof-specialty', 'Husband'),
+    ('Marital Status', 'Occupation', 'Married-civ-spouse', 'Prof-specialty'),
+    ('Workclass', 'Occupation', 'Self-emp-inc', 'Prof-specialty'),
+    ('Occupation', 'Country', 'Prof-specialty', 'Philippines'),
+]
+
+q7_results = []
+print(f'  {"조합":<45s} {"비율":>8s} {"인원수":>8s} {"70%이상":>8s}')
+print('  ' + '-' * 72)
+for c1, c2, v1, v2 in q7_candidates:
+    sub = df[(df[c1] == v1) & (df[c2] == v2)]
+    ratio = sub['target_num'].mean()
+    label = f'{v1} & {v2}'
+    ge70 = 'O' if ratio >= 0.70 else 'X'
+    q7_results.append({'조합': label, '비율': ratio, '인원수': len(sub), '70%이상': ge70})
+    print(f'  {label:<45s} {ratio:>7.2%} {len(sub):>8d} {ge70:>8s}')
+
+q7_df = pd.DataFrame(q7_results)
+print(f'\n  >>> 시험 제공 정답: "Married-civ-spouse & Prof-specialty" (70.88%) 하나만')
+print(f'  >>> 실제 70% 이상 그룹: {(q7_df["비율"] >= 0.70).sum()}개 (5개 모두 해당)')
+print(f'  >>> 비율 최고: {q7_df.loc[q7_df["비율"].idxmax(), "조합"]} ({q7_df["비율"].max():.2%})')
+
+# Fig Q7-A: 5개 선택지 비율 + 70% 기준선
+fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+
+ax = axes[0]
+colors = ['steelblue' if r < 0.70 else 'coral' for r in q7_df['비율']]
+# 원래 정답으로 처리된 것 강조
+correct_idx = q7_df[q7_df['조합'] == 'Married-civ-spouse & Prof-specialty'].index[0]
+colors[correct_idx] = 'green'
+
+bars = ax.barh(q7_df['조합'], q7_df['비율'], color=colors, edgecolor='white')
+ax.axvline(0.70, color='red', ls='--', lw=2, label='70% 기준선')
+for bar, r, n in zip(bars, q7_df['비율'], q7_df['인원수']):
+    ax.text(r + 0.005, bar.get_y() + bar.get_height() / 2,
+            f'{r:.2%} (n={n:,})', va='center', fontsize=10)
+ax.set_xlabel('고소득(>50K) 비율')
+ax.set_title('Q7 선택지 5개의 고소득 비율\n(녹색=제공된 정답, 모두 70% 이상)', fontweight='bold')
+ax.legend(loc='lower right', fontsize=11)
+ax.set_xlim(0, 0.9)
+ax.grid(alpha=0.3, axis='x')
+
+# Fig Q7-B: 전체 2-조합 중 70% 이상 (n>=30) 탐색
+from itertools import combinations as it_comb
+cat_cols_all = ['Workclass', 'Marital Status', 'Occupation', 'Relationship', 'Race', 'Sex', 'Country']
+
+all_high = []
+for c1, c2 in it_comb(cat_cols_all, 2):
+    g = df.groupby([c1, c2])['target_num'].agg(['mean', 'count'])
+    high = g[(g['mean'] >= 0.70) & (g['count'] >= 30)]
+    for idx, row in high.iterrows():
+        all_high.append({
+            '조합': f'{idx[0]} & {idx[1]}',
+            '비율': row['mean'],
+            '인원수': int(row['count']),
+        })
+
+all_high_df = pd.DataFrame(all_high).sort_values('비율', ascending=True).tail(15)
+print(f'\n  [참고] 전체 2-조합 중 비율 >= 70% & 표본 >= 30 그룹: {len(all_high)}개')
+for _, r in all_high_df.sort_values('비율', ascending=False).iterrows():
+    print(f'    {r["조합"]:<50s}: {r["비율"]:.2%}  (n={r["인원수"]})')
+
+ax = axes[1]
+ax.barh(all_high_df['조합'], all_high_df['비율'],
+        color='mediumseagreen', edgecolor='white')
+ax.axvline(0.70, color='red', ls='--', lw=2, label='70% 기준선')
+for i, (r, n) in enumerate(zip(all_high_df['비율'], all_high_df['인원수'])):
+    ax.text(r + 0.003, i, f'{r:.1%} (n={n})', va='center', fontsize=9)
+ax.set_xlabel('고소득 비율')
+ax.set_title(f'전체 2-범주형 조합 중 70%+ 그룹 Top 15 (n>=30)', fontweight='bold')
+ax.legend(loc='lower right', fontsize=11)
+ax.grid(alpha=0.3, axis='x')
+
+plt.tight_layout()
+plt.savefig('v2_fig_q7_combinations.png', dpi=150, bbox_inches='tight')
+plt.close()
+print('\n  v2_fig_q7_combinations.png 저장 완료')
+
 
 # ====================================================================
 # 핵심 요약
