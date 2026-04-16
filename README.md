@@ -9,6 +9,7 @@
 | 출처 | [1994 US Census Bureau](https://github.com/ancestor9/data/blob/main/census.csv) |
 | 목적 | 연소득 50,000 달러 초과 여부 예측 (target: True/False) |
 | 규모 | 32,561개 샘플, 12개 Feature (수치형 5 + 범주형 7) |
+| 고소득 비율 | 24.08% (7,841명 / 32,561명) |
 
 ### 변수 설명
 
@@ -32,83 +33,94 @@
 
 ```
 0416/
-├── README.md                      # 이 파일
-├── census.csv                     # 원본 데이터 (32,561행)
-├── midterm_analysis.py            # 전체 분석 Python 스크립트
-├── midterm_analysis.ipynb         # Jupyter Notebook (한국어 설명 포함)
-├── midterm_questions_answers.md   # 예상 문제 10개 + 풀이 답안
-├── .gitignore                     # Git 제외 파일 설정
-└── fig*.png                       # 시각화 결과 (6개, 스크립트로 재생성 가능)
+├── README.md                        # 이 파일
+├── census.csv                       # 원본 데이터 (32,561행)
+│
+├── [v2 - 개선 버전]
+│   ├── midterm_v2.py                # 모듈화된 분석 코드 (함수 기반)
+│   └── midterm_v2_answers.md        # 예상문제 10개 + 단답 정리 15개
+│
+├── [v1 - 초기 버전]
+│   ├── midterm_analysis.py          # 전체 분석 스크립트
+│   ├── midterm_analysis.ipynb       # Jupyter Notebook
+│   └── midterm_questions_answers.md # 예상문제 10개 + 풀이
+│
+├── .gitignore
+└── v2_fig*.png / fig*.png           # 시각화 결과
 ```
 
-## 시험 범위 및 분석 내용
+## v1 vs v2 비교
+
+| 항목 | v1 | v2 (개선) |
+|------|-----|-----------|
+| 코드 구조 | 단일 스크립트, 반복 코드 많음 | 유틸리티 함수 모듈화 |
+| Z-score | Age, Education-Num, Hours만 | **이론 vs 실제 비율 비교표** 포함 |
+| 오류 분석 | Education-Num 기준만 | **Age, Education-Num, Hours** 3개 변수 비교 |
+| 베이즈 정리 | 미완성 | **완전한 풀이** + 실제 데이터 검증 |
+| 로그 변환 | 없음 | Capital Gain **변환 전/후 왜도** 비교 |
+| 답안 md | 문제+풀이만 | **시험 실전 단답 정리 15개** 추가 |
+| 시각화 | 6개 | **8개** (범주형 차트, Age 오류율 그래프 추가) |
+
+## 시험 범위 및 핵심 결과
 
 ### B.1 기본통계
 
-| 주제 | 분석 내용 | 핵심 결과 |
-|------|----------|----------|
-| 기술통계 | 평균, 분산, 중앙값, 최빈값, 표준편차 | Age 평균=38.58, 중앙값=37, 최빈값=36 |
-| 왜도/첨도 | 분포 비대칭, 꼬리 두께 측정 | Capital Gain 왜도=11.95 (극단적 양의 왜도) |
-| 이상치 | IQR 기반 탐지: Q1-1.5*IQR ~ Q3+1.5*IQR | Hours per week 이상치 27.7% |
-| 상관분석 | Pearson 상관계수, 카이제곱 검정 | Education-Num과 target 가장 높은 상관 (+0.335) |
-| 데이터 해석 | 나이-소득 관계 분석 | 역U자 형태 (46~55세 최고, 이후 감소) |
+| 주제 | 핵심 결과 |
+|------|----------|
+| 기술통계 | Age: 평균=38.58 > 중앙값=37 > 최빈값=36 (양의 왜도) |
+| 왜도/이상치 | Capital Gain 왜도=11.95 → log 변환으로 3.10 감소 |
+| 상관분석 | Education-Num이 target과 가장 높은 상관 (+0.335) |
+| 나이-소득 | 역U자 형태: 46~55세 최고(39.8%), 이후 감소 |
+| 카이제곱 | Relationship(6699), Marital Status(6518) 가장 유의미 |
 
 ### B.2 확률 및 추정/검증
 
-| 주제 | 분석 내용 | 핵심 결과 |
-|------|----------|----------|
-| 정규분포 검정 | Shapiro-Wilk, K-S Test | 모든 수치형 변수 정규분포 아님 (p < 0.05) |
-| Z-score | Z = (X - μ) / σ 변환 후 확률 계산 | Age=50 → Z=0.84, P(Age>=50)=20.1% |
-| 제1종 오류 | H0 참인데 기각 (거짓양성, FP) | 35세 기준: α = 49.2% |
-| 제2종 오류 | H0 거짓인데 채택 못함 (거짓음성, FN) | 35세 기준: β = 19.0% |
-| 최적 기준점 | 교육기간별 오류 최소화 분석 | 14년이 총 오류 최소 (22.0%) |
-| t-검정 | 고소득 vs 저소득 그룹 평균 비교 | 모든 변수에서 유의한 차이 (p < 0.05) |
+| 주제 | 핵심 결과 |
+|------|----------|
+| 정규분포 검정 | 모든 변수 정규분포 아님 (Shapiro-Wilk p < 0.001) |
+| Z-score | Age=50 → Z=0.84, P(Age>=50)=20.1% (실제 21.7%) |
+| 제1종/2종 오류 | 35세 기준: alpha=49.2%, beta=19.0% |
+| 최적 기준점 | Education-Num >= 14 (총오류 22.0%, 정확도 78.0%) |
+| 베이즈 정리 | P(고연봉\|Edu>=13)=0.4846, P(고연봉\|Age>=35)=0.3432 |
+| t-검정 | 모든 수치형 변수에서 고/저소득 유의한 차이 |
 
 ## 실행 방법
 
-### 요구사항
-
-```
-Python 3.8+
-pandas, numpy, scipy, matplotlib, seaborn
-```
-
-### Python 스크립트 실행
-
 ```bash
-cd 0416
-python midterm_analysis.py
-```
+# 요구사항: Python 3.8+, pandas, numpy, scipy, matplotlib, seaborn
 
-### Jupyter Notebook 실행
-
-```bash
+# v2 실행 (권장)
 cd 0416
+python midterm_v2.py
+
+# Jupyter Notebook (v1)
 jupyter notebook midterm_analysis.ipynb
 ```
 
-## 시각화 목록
+## 시각화 목록 (v2)
 
 | 파일 | 내용 |
 |------|------|
-| fig1_distributions.png | 수치형 변수 히스토그램 + 정규분포 곡선 |
-| fig2_correlation_heatmap.png | Pearson 상관계수 히트맵 |
-| fig3_income_by_group.png | 연령대별/교육기간별 고소득 비율 |
-| fig4_boxplot_comparison.png | 고소득 vs 저소득 그룹 박스플롯 |
-| fig5_error_rates.png | 교육기간 기준별 제1종/2종 오류율 그래프 |
-| fig6_zscore_probability.png | Z-score 분포 및 확률 영역 시각화 |
+| v2_fig1_distributions.png | 수치형 변수 히스토그램 + 정규분포 곡선 |
+| v2_fig2_heatmap.png | Pearson 상관계수 히트맵 |
+| v2_fig3_group_income.png | 연령대별/교육기간별 고소득 비율 (비율 라벨 포함) |
+| v2_fig4_boxplot.png | 고소득 vs 저소득 그룹 박스플롯 |
+| v2_fig5_edu_errors.png | 교육기간 기준별 제1종/2종 오류율 |
+| v2_fig6_zscore.png | Age=35, Age=50 Z-score 확률 영역 비교 |
+| v2_fig7_age_errors.png | 나이 기준별 제1종/2종 오류율 |
+| v2_fig8_categorical.png | 범주형 변수별 고소득 비율 (수평 바 차트) |
 
 ## 예상 문제 미리보기 (10문제)
 
-1. Age 기본 통계량 계산 및 해석
-2. 나이가 많을수록 연봉이 높은가?
-3. Capital Gain 왜도/이상치 분석 및 전처리
-4. 입력변수와 target 상관성 분석
-5. Age Z-score 변환 및 확률 계산
-6. 정규분포 검정 (Shapiro-Wilk, K-S)
-7. 35세 기준 판단 시 오류의 종류
-8. 교육기간 기준 최적 기준점
-9. Education-Num Z-score + 조건부 확률
-10. 성별에 따른 소득 차이 검증
+1. [B.1] Age 기본 통계량 계산 및 해석
+2. [B.1] 나이가 많을수록 연봉이 높은가? (비선형 분석)
+3. [B.1] Capital Gain 왜도/이상치 분석 및 전처리
+4. [B.1] 입력변수와 target 상관성 종합 분석
+5. [B.2] Age Z-score 변환 및 확률 계산
+6. [B.2] 정규분포 검정
+7. [B.2] 35세 기준 판단 시 제1종/2종 오류
+8. [B.2] 교육기간 최적 기준점 (오류 Trade-off)
+9. [B.2] 베이즈 정리 조건부 확률
+10. [종합] 성별에 따른 소득 차이 검증
 
-> 상세 풀이는 `midterm_questions_answers.md` 참고
+> 상세 풀이: `midterm_v2_answers.md` (v2) 또는 `midterm_questions_answers.md` (v1) 참고
